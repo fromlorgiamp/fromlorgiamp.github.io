@@ -1,0 +1,150 @@
+# Pages CMS configuration. Keep in sync with src/content.config.ts.
+
+media:
+  # Project images. Astro optimizes them at build time, so they live in src/assets.
+  # The markdown files sit in src/content/projects, hence the relative output path.
+  - name: projects
+    label: Project images
+    input: src/assets/projects
+    output: ../../assets/projects
+  # The CV PDF is served as-is from public/.
+  - name: cv
+    label: CV
+    input: public
+    output: /
+
+content:
+  - name: projects
+    label: Projects
+    type: collection
+    path: src/content/projects
+    format: yaml-frontmatter
+    filename:
+      template: "{primary}.md"
+      field: true
+    view:
+      fields: [title, year, projectType, order]
+      primary: title
+    fields:
+      - name: title
+        label: Title
+        type: string
+        required: true
+      - name: year
+        label: Year
+        type: number
+        required: true
+      - name: projectType
+        label: Project type
+        type: string
+        required: true
+      - name: description
+        label: Short description
+        type: text
+        required: true
+      - name: order
+        label: Order in the carousel
+        type: number
+        required: true
+      - name: images
+        label: Images (3 to 10, 2400x1600)
+        type: object
+        list:
+          min: 3
+          max: 10
+          collapsible: true
+        fields:
+          - name: src
+            label: Image
+            type: image
+            required: true
+            options:
+              media: projects
+          - name: alt
+            label: Alt text
+            type: text
+            required: true
+          - name: caption
+            label: Caption
+            type: string
+      - name: body
+        label: Text
+        type: rich-text
+
+  - name: site
+    label: Site settings
+    type: file
+    path: src/data/site.json
+    format: json
+    fields:
+      - name: tagline
+        label: Tagline
+        type: string
+        required: true
+      - name: linkedinUrl
+        label: LinkedIn URL
+        type: string
+        required: true
+      - name: xUrl
+        label: X URL
+        type: string
+        required: true
+      - name: cvFile
+        label: CV (PDF)
+        type: file
+        options:
+          media: cv
+      - name: bio
+        label: About - bio
+        type: text
+      - name: experience
+        label: About - Experience
+        type: object
+        list: true
+        fields:
+          - name: title
+            label: Role
+            type: string
+            required: true
+          - name: place
+            label: Place
+            type: string
+            required: true
+          - name: date
+            label: Date (free text)
+            type: string
+            required: true
+      - name: education
+        label: About - Education
+        type: object
+        list: true
+        fields:
+          - name: title
+            label: Degree
+            type: string
+            required: true
+          - name: place
+            label: School
+            type: string
+            required: true
+          - name: date
+            label: Date (free text)
+            type: string
+            required: true
+      - name: certifications
+        label: About - Certifications
+        type: object
+        list: true
+        fields:
+          - name: title
+            label: Certification
+            type: string
+            required: true
+          - name: place
+            label: Issuer
+            type: string
+            required: true
+          - name: date
+            label: Date (free text)
+            type: string
+            required: true

@@ -1,0 +1,28 @@
+---
+import { getCollection } from 'astro:content';
+import Layout from '../layouts/Layout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Carousel from '../components/Carousel.astro';
+import site from '../data/site.json';
+
+// All projects, in the order set in the CMS.
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+---
+
+<Layout title="Lorenzo Giampietri" description={site.tagline}>
+	<Header />
+	<main>
+		<h1 class="visually-hidden">Projects</h1>
+		<Carousel projects={projects} />
+	</main>
+	<Footer variant="home" />
+</Layout>
+
+<style>
+	main {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+	}
+</style>

@@ -1,0 +1,330 @@
+---
+import { Image } from 'astro:assets';
+import type { CollectionEntry } from 'astro:content';
+
+interface Props {
+	projects: CollectionEntry<'projects'>[];
+}
+
+const { projects } = Astro.props;
+const total = projects.length;
+const half = Math.floor(total / 2);
+
+// Position of each slide relative to the active one (0 = active, -1 = left, 1 = right).
+// Same formula as the script, so the page already looks right before JavaScript runs.
+const offsetOf = (index: number) => ((index + half) % total) - half;
+---
+
+<project-carousel class="carousel" role="region" aria-roledescription="carousel" aria-label="Projects">
+	<div class="viewport">
+		{
+			projects.map((project, i) => {
+				const cover = project.data.images[0];
+				return (
+					<div
+						class="slide"
+						data-slide
+						data-title={project.data.title}
+						data-offset={offsetOf(i)}
+						style={`--offset: ${offsetOf(i)}`}
+						role="group"
+						aria-roledescription="slide"
+						aria-label={`${i + 1} of ${total}`}
+						aria-hidden={i === 0 ? undefined : 'true'}
+					>
+						<a href={`/projects/${project.id}`} tabindex={i === 0 ? undefined : -1}>
+							<div class="frame">
+								{/* Decorative: the link is named by the project title below. */}
+								<Image
+									src={cover.src}
+									alt=""
+									widths={[685, 1370, 2055]}
+									sizes="(min-width: 768px) 685px, 628px"
+									loading={i === 0 ? 'eager' : 'lazy'}
+									fetchpriority={i === 0 ? 'high' : undefined}
+									decoding="async"
+									draggable="false"
+								/>
+							</div>
+							<span class="title">{project.data.title}</span>
+						</a>
+					</div>
+				);
+			})
+		}
+	</div>
+	<p class="visually-hidden" data-status aria-live="polite"></p>
+</project-carousel>
+
+<script>
+	// Autoplay delay in milliseconds. Change this one constant to make it faster or slower.
+	const AUTOPLAY_MS = 5000;
+	// Minimum horizontal distance, in pixels, for a swipe to change the slide.
+	const SWIPE_MIN_PX = 40;
+
+	class ProjectCarousel extends HTMLElement {
+		#slides: HTMLElement[] = [];
+		#status: HTMLElement | null = null;
+		#active = 0;
+		#timer: number | undefined;
+		#hover = false;
+		#focus = false;
+		#abort = new AbortController();
+		#motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+		#startX = 0;
+		#startY = 0;
+		#tracking = false;
+		#swipedAt = -Infinity;
+
+		connectedCallback(): void {
+			this.#slides = [...this.querySelectorAll<HTMLElement>('[data-slide]')];
+			if (this.#slides.length < 2) return;
+
+			this.#status = this.querySelector<HTMLElement>('[data-status]');
+			this.#abort = new AbortController();
+			const { signal } = this.#abort;
+
+			// The arrows live in the footer, outside this element.
+			const prev = document.querySelector<HTMLElement>('[data-carousel-prev]');
+			const next = document.querySelector<HTMLElement>('[data-carousel-next]');
+			prev?.addEventListener('click', () => this.#go(-1, true), { signal });
+			next?.addEventListener('click', () => this.#go(1, true), { signal });
+
+			this.addEventListener('keydown', (e) => this.#onKeydown(e), { signal });
+
+			// Swipe on touch screens (and drag with a mouse).
+			this.addEventListener('pointerdown', (e) => this.#onPointerDown(e), { signal });
+			this.addEventListener('pointerup', (e) => this.#onPointerUp(e), { signal });
+			this.addEventListener('pointercancel', () => (this.#tracking = false), { signal });
+			// A swipe that ends on a slide must not open the project.
+			this.addEventListener(
+				'click',
+				(e) => {
+					if (performance.now() - this.#swipedAt < 400) {
+						e.preventDefault();
+						e.stopPropagation();
+					}
+				},
+				{ signal, capture: true },
+			);
+
+			// Pause while the mouse is over the carousel or its arrows, or while the keyboard focus is on them.
+			const zone = [this, prev, next].filter((el): el is HTMLElement => el !== null);
+			for (const el of zone) {
+				el.addEventListener(
+					'pointerenter',
+					(e) => {
+						if (e.pointerType === 'mouse') this.#setHold('hover', true);
+					},
+					{ signal },
+				);
+				el.addEventListener(
+					'pointerleave',
+					(e) => {
+						if (e.pointerType === 'mouse') this.#setHold('hover', false);
+					},
+					{ signal },
+				);
+				el.addEventListener(
+					'focusin',
+					(e) => {
+						// Only keyboard focus pauses. A mouse click on an arrow leaves focus there, and that must not stop autoplay.
+						if ((e.target as HTMLElement).matches(':focus-visible')) this.#setHold('focus', true);
+					},
+					{ signal },
+				);
+				el.addEventListener(
+					'focusout',
+					(e) => {
+						const to = e.relatedTarget as Node | null;
+						if (!to || !zone.some((z) => z.contains(to))) this.#setHold('focus', false);
+					},
+					{ signal },
+				);
+			}
+
+			this.#motion.addEventListener('change', () => this.#start(), { signal });
+
+			this.#render();
+			this.#start();
+		}
+
+		disconnectedCallback(): void {
+			this.#abort.abort();
+			this.#stop();
+		}
+
+		#setHold(kind: 'hover' | 'focus', on: boolean): void {
+			if (kind === 'hover') this.#hover = on;
+			else this.#focus = on;
+			this.#start();
+		}
+
+		/** (Re)starts autoplay. It stays off while paused or when the user prefers reduced motion. */
+		#start(): void {
+			this.#stop();
+			if (this.#motion.matches || this.#hover || this.#focus) return;
+			this.#timer = window.setInterval(() => {
+				if (!document.hidden) this.#go(1, false);
+			}, AUTOPLAY_MS);
+		}
+
+		#stop(): void {
+			if (this.#timer !== undefined) window.clearInterval(this.#timer);
+			this.#timer = undefined;
+		}
+
+		/** Moves by one slide. `manual` is true for arrows, keys and swipes. Autoplay is silent for screen readers. */
+		#go(step: number, manual: boolean): void {
+			const total = this.#slides.length;
+			const focusWasInside = this.contains(document.activeElement);
+			this.#active = (this.#active + step + total) % total;
+			this.#render();
+
+			if (manual) {
+				const slide = this.#slides[this.#active];
+				if (focusWasInside) slide.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+				if (this.#status) {
+					this.#status.textContent = `${slide.dataset.title}, ${this.#active + 1} of ${total}`;
+				}
+				this.#start(); // a manual move restarts the countdown
+			}
+		}
+
+		#render(): void {
+			const total = this.#slides.length;
+			const half = Math.floor(total / 2);
+
+			this.#slides.forEach((slide, i) => {
+				const offset = ((((i - this.#active + half) % total) + total) % total) - half;
+				const before = Number(slide.dataset.offset);
+				// A slide that wraps from one end to the other jumps without animating (it is off screen).
+				const wraps = Math.abs(offset - before) > 1;
+
+				if (wraps) slide.style.transition = 'none';
+				slide.style.setProperty('--offset', String(offset));
+				slide.dataset.offset = String(offset);
+				if (wraps) {
+					void slide.offsetWidth; // apply the jump before the transition comes back
+					slide.style.transition = '';
+				}
+
+				const isActive = offset === 0;
+				const link = slide.querySelector<HTMLElement>('a');
+				if (isActive) {
+					slide.removeAttribute('aria-hidden');
+					link?.removeAttribute('tabindex');
+				} else {
+					slide.setAttribute('aria-hidden', 'true');
+					link?.setAttribute('tabindex', '-1');
+				}
+			});
+		}
+
+		#onKeydown(e: KeyboardEvent): void {
+			if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			if (e.key === 'ArrowLeft') {
+				e.preventDefault();
+				this.#go(-1, true);
+			} else if (e.key === 'ArrowRight') {
+				e.preventDefault();
+				this.#go(1, true);
+			}
+		}
+
+		#onPointerDown(e: PointerEvent): void {
+			if (e.pointerType === 'mouse' && e.button !== 0) return;
+			this.#tracking = true;
+			this.#startX = e.clientX;
+			this.#startY = e.clientY;
+		}
+
+		#onPointerUp(e: PointerEvent): void {
+			if (!this.#tracking) return;
+			this.#tracking = false;
+			const dx = e.clientX - this.#startX;
+			const dy = e.clientY - this.#startY;
+			if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy)) {
+				this.#swipedAt = performance.now();
+				this.#go(dx < 0 ? 1 : -1, true);
+			}
+		}
+	}
+
+	if (!customElements.get('project-carousel')) {
+		customElements.define('project-carousel', ProjectCarousel);
+	}
+</script>
+
+<style>
+	/* The carousel runs edge to edge: the neighbours slide out to the screen border, not the page margin. */
+	.carousel {
+		display: block;
+		flex: 1;
+		margin-inline: calc(var(--margin) * -1);
+		overflow: clip;
+		container-type: inline-size;
+		user-select: none;
+
+		/* Mobile: one 4:5 slide as wide as the content. */
+		--slide-w: calc(100cqw - 2 * var(--margin));
+		--slide-h: calc(var(--slide-w) * 5 / 4);
+	}
+
+	/* Desktop: a 3:2 slide spanning columns 2 and 3 of the 4-column grid (685px at 1440). */
+	@media (min-width: 768px) {
+		.carousel {
+			--slide-w: calc((100cqw - 2 * var(--margin)) / 2 - var(--s-10));
+			--slide-h: calc(var(--slide-w) * 2 / 3);
+		}
+	}
+
+	.viewport {
+		position: relative;
+		height: 100%;
+		/* Room for the slide, the title under it and some air above and below. */
+		min-height: calc(var(--slide-h) + var(--s-100) + var(--s-50));
+		touch-action: pan-y;
+	}
+
+	.slide {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		width: var(--slide-w);
+		transform: translate(calc(-50% + var(--offset) * (var(--slide-w) + var(--s-20))), -50%);
+		transition: transform 600ms cubic-bezier(0.25, 0.1, 0.25, 1);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.slide {
+			transition: none;
+		}
+	}
+
+	.slide a {
+		display: block;
+	}
+
+	.frame {
+		height: var(--slide-h);
+		background: var(--color-image-bg);
+		overflow: hidden;
+	}
+
+	.frame :global(img) {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center;
+	}
+
+	/* The title hangs below the image, so the image itself is what gets centered. */
+	.title {
+		position: absolute;
+		top: calc(100% + var(--s-20));
+		right: 0;
+		left: 0;
+		text-align: center;
+	}
+</style>

@@ -1,0 +1,54 @@
+---
+import site from '../data/site.json';
+
+interface Props {
+	/** Mobile shows only the name (Project page). Desktop always shows all three items. */
+	compactOnMobile?: boolean;
+}
+
+const { compactOnMobile = false } = Astro.props;
+---
+
+<header class:list={['header', { compact: compactOnMobile }]}>
+	<a class="name" href="/">Lorenzo Giampietri</a>
+	<p class="tagline">{site.tagline}</p>
+	<a class="about" href="/about">About me</a>
+</header>
+
+<style>
+	.header {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s-10);
+	}
+
+	.compact .tagline,
+	.compact .about {
+		display: none;
+	}
+
+	@media (min-width: 768px) {
+		.header {
+			display: grid;
+			grid-template-columns: repeat(4, 1fr);
+			column-gap: var(--s-20);
+		}
+
+		.name {
+			grid-column: 1;
+		}
+
+		.tagline {
+			grid-column: 2 / span 2;
+		}
+
+		.about {
+			grid-column: 4;
+		}
+
+		.compact .tagline,
+		.compact .about {
+			display: block;
+		}
+	}
+</style>

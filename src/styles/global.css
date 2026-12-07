@@ -1,0 +1,93 @@
+/* Design tokens. Spacing scale: 5/10/15/20/25/50/100. Type scale: 15/20/25/50. */
+:root {
+	--s-5: 5px;
+	--s-10: 10px;
+	--s-15: 15px;
+	--s-20: 20px;
+	--s-25: 25px;
+	--s-50: 50px;
+	--s-100: 100px;
+
+	--t-15: 15px;
+	--t-20: 20px;
+	--t-25: 25px;
+	--t-50: 50px;
+
+	--color-text: #000;
+	--color-bg: #fff;
+	--color-image-bg: #f9f9f9;
+
+	--margin: var(--s-20);
+	--icon: 20px;
+}
+
+@media (min-width: 768px) {
+	:root {
+		--margin: var(--s-25);
+		--icon: 25px;
+	}
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+}
+
+/* letter-spacing is inherited as a computed length, so -0.02em on body would give
+   every element -0.4px. Set it on each element so -2% follows its own font size. */
+* {
+	letter-spacing: -0.02em;
+}
+
+body {
+	margin: 0;
+	background: var(--color-bg);
+	color: var(--color-text);
+	font-family: 'Geist', system-ui, sans-serif;
+	font-weight: 400;
+	font-size: var(--t-20);
+	line-height: 1.3;
+	/* macOS browsers render light-on-dark and dark-on-light text heavier than Figma. */
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+p,
+ul,
+figure {
+	margin: 0;
+	padding: 0;
+}
+
+ul {
+	list-style: none;
+}
+
+a {
+	color: inherit;
+	text-decoration: none;
+}
+
+a:focus-visible {
+	outline: 2px solid var(--color-text);
+	outline-offset: var(--s-5);
+}
+
+img {
+	display: block;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
